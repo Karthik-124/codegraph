@@ -3,6 +3,8 @@
 Paste a public GitHub repository URL, explore an interactive graph of selected
 source files, and ask questions about the code with streamed AI responses.
 
+**[Live demo on Render](https://codegraph-e3ae.onrender.com)**
+
 ## Stack
 
 - **React 19** handles the UI, state, and component lifecycle.
