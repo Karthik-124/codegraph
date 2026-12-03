@@ -1,11 +1,11 @@
-import './config.mjs';
+import './config.js';
 import express from 'express';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { createApiRouter } from './routes.mjs';
-import { getGroqClient } from './lib/groq.mjs';
-import { HttpError } from './lib/errors.mjs';
+import { createApiRouter } from './routes.js';
+import { getGroqClient } from './lib/groq.js';
+import { HttpError } from './lib/errors.js';
 
 export const clientDirectory = fileURLToPath(new URL('../dist/', import.meta.url));
 

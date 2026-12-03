@@ -1,4 +1,4 @@
-import { HttpError } from '../lib/errors.mjs';
+import { HttpError } from '../lib/errors.js';
 
 const ALLOWED_EXTENSIONS = new Set([
   'js', 'jsx', 'ts', 'tsx', 'py', 'java', 'go', 'c', 'cpp', 'h', 'rs', 'rb', 'php',

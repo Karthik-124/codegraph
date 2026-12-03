@@ -1,4 +1,4 @@
-import { createApp } from '../server/app.mjs';
+import { createApp } from '../server/app.js';
 
 // Vercel invokes this exported handler without opening a listening port.
 // Static frontend files are served by its CDN; API behavior stays identical

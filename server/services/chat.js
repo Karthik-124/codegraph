@@ -1,6 +1,6 @@
-import { HttpError } from '../lib/errors.mjs';
-import { MODEL } from '../lib/groq.mjs';
-import { createReasoningFilter } from '../lib/reasoning-filter.mjs';
+import { HttpError } from '../lib/errors.js';
+import { MODEL } from '../lib/groq.js';
+import { createReasoningFilter } from '../lib/reasoning-filter.js';
 
 export function validateMessages(messages) {
   if (!Array.isArray(messages) || messages.length === 0 || messages.some((message) =>

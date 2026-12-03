@@ -69,9 +69,9 @@ src/
   lib/api.js               # Shared POST helper and HTTP error handling
   styles/globals.css       # Shared styling and design tokens
 server/
-  index.mjs                # Local/Render listener and graceful shutdown
-  app.mjs                  # Express middleware, API, static files, errors
-  routes.mjs               # HTTP routes and streamed response handling
+  index.js                # Local/Render listener and graceful shutdown
+  app.js                  # Express middleware, API, static files, errors
+  routes.js               # HTTP routes and streamed response handling
   services/                # GitHub fetching, AI analysis, AI chat context
   lib/                     # Groq client, HTTP errors, reasoning tag filter
 api/index.js               # Vercel adapter for the same Express API

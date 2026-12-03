@@ -1,5 +1,5 @@
 import Groq from 'groq-sdk';
-import { HttpError } from './errors.mjs';
+import { HttpError } from './errors.js';
 
 let client;
 

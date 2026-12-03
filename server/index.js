@@ -1,4 +1,4 @@
-import { createApp } from './app.mjs';
+import { createApp } from './app.js';
 
 // Render assigns PORT and requires binding to 0.0.0.0. During development Vite
 // proxies /api requests to this process on port 3001.

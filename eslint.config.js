@@ -22,5 +22,5 @@ export default [
       'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]', argsIgnorePattern: '^_' }],
     },
   },
-  { files: ['**/*.mjs', 'api/**/*.js'], languageOptions: { globals: globals.node } },
+  { files: ['server/**/*.js', 'tests/**/*.js', 'api/**/*.js', '*.config.js'], languageOptions: { globals: globals.node } },
 ];

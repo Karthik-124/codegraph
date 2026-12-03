@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { fetchRepository } from './services/repository.mjs';
-import { analyzeRepository, validateFiles } from './services/analysis.mjs';
-import { createChatStream, validateMessages, visibleChatChunks } from './services/chat.mjs';
+import { fetchRepository } from './services/repository.js';
+import { analyzeRepository, validateFiles } from './services/analysis.js';
+import { createChatStream, validateMessages, visibleChatChunks } from './services/chat.js';
 
 export function createApiRouter({ fetchImpl, getGroqClient }) {
   const router = Router();

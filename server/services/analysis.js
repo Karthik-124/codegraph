@@ -1,5 +1,5 @@
-import { HttpError } from '../lib/errors.mjs';
-import { MODEL } from '../lib/groq.mjs';
+import { HttpError } from '../lib/errors.js';
+import { MODEL } from '../lib/groq.js';
 
 const MAX_FILES = 20;
 const MAX_LINES_PER_FILE = 50;

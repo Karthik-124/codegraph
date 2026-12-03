@@ -4,8 +4,8 @@ import { once } from 'node:events';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createApp } from '../server/app.mjs';
-import { createReasoningFilter } from '../server/lib/reasoning-filter.mjs';
+import { createApp } from '../server/app.js';
+import { createReasoningFilter } from '../server/lib/reasoning-filter.js';
 
 // Make real HTTP requests to Express, but replace GitHub/Groq with deterministic
 // fakes. These tests never consume API credits or require credentials.
@@ -160,7 +160,7 @@ test('production serves both browser routes while keeping server files private',
   }
   assert.equal((await request('/app.js')).status, 200);
   assert.equal((await request('/.env.local')).status, 404);
-  assert.equal((await request('/server/app.mjs')).status, 404);
+  assert.equal((await request('/server/app.js')).status, 404);
   assert.equal((await request('/api/not-a-page')).status, 404);
 });
 
