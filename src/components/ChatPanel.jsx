@@ -1,10 +1,9 @@
-'use client';
-
 // ChatPanel — the right-side chat sidebar.
 // Sends messages to /api/chat with the current graph context and streams
 // the response back token by token so it feels fast.
 
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect } from 'react';
+import { postApi } from '../lib/api.js';
 import styles from './ChatPanel.module.css';
 
 // ── Lightweight markdown renderer ───────────────────────────────────
@@ -85,7 +84,7 @@ function MarkdownMessage({ content }) {
     }
 
     // ── bullet list item (− or *) ──────────────
-    if (/^(  )?[-*]\s/.test(line)) {
+    if (/^( {2})?[-*]\s/.test(line)) {
       const indent = line.startsWith('  ');
       const text = line.replace(/^\s*[-*]\s/, '');
       output.push(
@@ -142,6 +141,10 @@ export default function ChatPanel({ graphSummary, selectedNode, fileMap, visible
   const [streaming, setStreaming] = useState(false);
   const bottomRef = useRef(null);
   const inputRef  = useRef(null);
+  const requestRef = useRef(null);
+
+  // Stop the stream when leaving this repository, including during navigation.
+  useEffect(() => () => requestRef.current?.abort(), []);
 
   // auto-scroll to the latest message whenever messages change
   useEffect(() => {
@@ -156,7 +159,7 @@ export default function ChatPanel({ graphSummary, selectedNode, fileMap, visible
     return `// ${selectedNode.file}\n${lines}`;
   }
 
-  const sendMessage = useCallback(async (text) => {
+  async function sendMessage(text) {
     const trimmed = text.trim();
     if (!trimmed || streaming) return;
 
@@ -166,25 +169,20 @@ export default function ChatPanel({ graphSummary, selectedNode, fileMap, visible
     setMessages(updated);
     setInput('');
     setStreaming(true);
+    const controller = new AbortController();
+    requestRef.current = controller;
 
     // add a placeholder for the assistant response we'll stream into
     setMessages((prev) => [...prev, { role: 'assistant', content: '' }]);
 
     try {
-      const res = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          messages: updated,
-          graphSummary,
-          selectedNode,
-          fileContents: getFileSnippet(),
-        }),
-      });
-
-      if (!res.ok) {
-        throw new Error('Chat request failed');
-      }
+      const res = await postApi('chat', {
+        messages: updated,
+        graphSummary,
+        selectedNode,
+        fileContents: getFileSnippet(),
+      }, controller.signal);
+      if (!res.body) throw new Error('Streaming is not supported by this browser.');
 
       // read the stream and append each token to the last message
       const reader  = res.body.getReader();
@@ -204,22 +202,30 @@ export default function ChatPanel({ graphSummary, selectedNode, fileMap, visible
           });
         }
       }
+      // Finish any multi-byte UTF-8 character held across the final chunks.
+      const tail = decoder.decode();
+      if (tail) {
+        setMessages((prev) => prev.map((message, i) => i === prev.length - 1
+          ? { ...message, content: message.content + tail } : message));
+      }
     } catch (err) {
+      if (controller.signal.aborted) return;
       console.error('Chat error:', err);
       setMessages((prev) => {
         const copy = [...prev];
         copy[copy.length - 1] = {
           role: 'assistant',
-          content: '⚠️ Something went wrong. Try again.',
+          content: `⚠️ ${err.message}`,
         };
         return copy;
       });
     } finally {
-      setStreaming(false);
-      inputRef.current?.focus();
+      if (!controller.signal.aborted) {
+        setStreaming(false);
+        inputRef.current?.focus();
+      }
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [messages, streaming, graphSummary, selectedNode, fileMap]);
+  }
 
   function handleKeyDown(e) {
     // Ctrl+Enter or just Enter (without shift) submits the message

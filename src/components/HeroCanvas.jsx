@@ -1,5 +1,3 @@
-'use client';
-
 // HeroCanvas — faithful port of the Akoin IDR hero graph animation.
 //
 // Behaviour (copied exactly):

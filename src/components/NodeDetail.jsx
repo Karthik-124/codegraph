@@ -1,5 +1,3 @@
-'use client';
-
 // NodeDetail — slides up from the bottom of the graph area when a node is selected.
 // Shows the node's type, which file it lives in, and its AI-generated description.
 

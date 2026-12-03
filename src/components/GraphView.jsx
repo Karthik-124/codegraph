@@ -1,5 +1,3 @@
-'use client';
-
 // GraphView — Cytoscape.js interactive graph.
 //
 // Improvements in this version:
@@ -43,8 +41,11 @@ export default function GraphView({ nodes, edges, onNodeSelect }) {
   // ── build / restore the graph ──────────────────────────────────────────
   useEffect(() => {
     if (!containerRef.current || !nodes?.length) return;
+    let disposed = false;
 
     import('cytoscape').then(({ default: cytoscape }) => {
+      // Dynamic imports may finish after unmount or StrictMode cleanup.
+      if (disposed || !containerRef.current) return;
       if (cyRef.current) { cyRef.current.destroy(); }
 
       // check whether we have saved positions for every node in this dataset
@@ -233,7 +234,11 @@ export default function GraphView({ nodes, edges, onNodeSelect }) {
       cyRef.current = cy;
     });
 
-    return () => { cyRef.current?.destroy(); };
+    return () => {
+      disposed = true;
+      cyRef.current?.destroy();
+      cyRef.current = null;
+    };
   }, [nodes, edges, onNodeSelect]);
 
   // ── search — highlight matching nodes, fade the rest ──────────────────
@@ -256,16 +261,22 @@ export default function GraphView({ nodes, edges, onNodeSelect }) {
   }, [searchQuery]);
 
   // ── export graph as PNG ───────────────────────────────────────────────
-  function exportPNG() {
+  async function exportPNG() {
     const cy = cyRef.current;
     if (!cy) return;
 
     // render the full graph (not just the viewport) at 2× resolution
-    const dataUrl = cy.png({ output: 'base64uri', bg: '#080810', full: true, scale: 2 });
+    const blob = await cy.png({ output: 'blob-promise', bg: '#080810', full: true, scale: 2 });
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href     = dataUrl;
+    a.href     = url;
     a.download = 'codegraph.png';
+    // A temporary attached anchor works across browsers without putting a large
+    // base64 image in the URL. Revoke only after the download has started.
+    document.body.appendChild(a);
     a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   function handleSearchKey(e) {

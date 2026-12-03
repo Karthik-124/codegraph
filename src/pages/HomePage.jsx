@@ -1,12 +1,7 @@
-'use client';
-
 import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import dynamic from 'next/dynamic';
-import styles from './page.module.css';
-
-// load canvas animation client-side only (it accesses window/canvas)
-const HeroCanvas = dynamic(() => import('@/components/HeroCanvas'), { ssr: false });
+import { useNavigate } from 'react-router-dom';
+import HeroCanvas from '../components/HeroCanvas.jsx';
+import styles from './HomePage.module.css';
 
 // small repos that comfortably fit within Groq's free-tier rate limits
 const EXAMPLE_REPOS = [
@@ -23,7 +18,7 @@ const HOW_IT_WORKS = [
 ];
 
 export default function HomePage() {
-  const router = useRouter();
+  const navigate = useNavigate();
   const [url, setUrl]     = useState('');
   const [error, setError] = useState('');
   const [tick, setTick]   = useState(false); // for cursor blink
@@ -44,7 +39,7 @@ export default function HomePage() {
     const trimmed = url.trim();
     if (!trimmed)                  { setError('Paste a GitHub repo URL to continue.'); return; }
     if (!isValidGithubUrl(trimmed)) { setError("That doesn't look like a valid GitHub repo URL."); return; }
-    router.push(`/graph?repo=${encodeURIComponent(trimmed)}`);
+    navigate(`/graph?repo=${encodeURIComponent(trimmed)}`);
   }
 
   return (
@@ -259,7 +254,7 @@ export default function HomePage() {
             <span className={`${styles.sectionTag} mono`}>CGR_004 / Stack</span>
           </div>
           <div className={styles.stackPills}>
-            {['Next.js 16', 'Cytoscape.js', 'Groq API', 'GPT OSS 120B', 'GitHub API', 'IBM Plex Sans', 'Syne'].map((s) => (
+            {['React', 'Express', 'Vite', 'Cytoscape.js', 'Groq API', 'GPT OSS 120B', 'GitHub API'].map((s) => (
               <span key={s} className={`${styles.stackPill} mono`}>{s}</span>
             ))}
           </div>
@@ -270,7 +265,7 @@ export default function HomePage() {
       <footer className={styles.footer}>
         <div className={styles.footerInner}>
           <span className="mono" style={{ color: 'var(--text-muted)', fontSize: 12 }}>
-            © 2025 Polishetty Karthik · CodeGraph · Open Source
+            © {new Date().getFullYear()} Polishetty Karthik · CodeGraph · Open Source
           </span>
           <a
             href="https://github.com/Karthik-124/codegraph"

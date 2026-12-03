@@ -1,4 +1,4 @@
-/* Fonts loaded via <link> in layout.js:
+/* Fonts loaded via <link> in index.html:
    Syne        — geometric display face for headings
    IBM Plex Sans — neutral, technical body text
    DM Mono     — monospaced labels, code, tags */
@@ -220,3 +220,6 @@ code, pre, .mono {
   0%, 100% { box-shadow: 0 0 30px #7c3aed33; }
   50%       { box-shadow: 0 0 60px #7c3aed66; }
 }
+
+/* Used while React loads the graph page bundle. */
+.page-loading { min-height: 100vh; display: grid; place-items: center; color: var(--text-secondary); }

@@ -1,11 +1,8 @@
-'use client';
-
 // CodeViewer — shows raw source code when a file node is clicked.
 // Appears as a slide-in panel from the left side of the graph area.
 // No external syntax highlighting library — uses CSS classes to colour
 // common keywords, strings and comments at render time.
 
-import { useMemo } from 'react';
 import styles from './CodeViewer.module.css';
 
 // very light tokeniser — colours keywords, strings, and comments
@@ -18,10 +15,8 @@ function tokeniseLine(line) {
 
   // split on string literals first to avoid false keyword matches inside them
   const STRING_RE = /(["'`])(?:(?!\1)[^\\]|\\.)*\1/g;
-  const KEYWORD_RE = /\b(import|export|from|const|let|var|function|return|class|extends|default|if|else|for|while|async|await|new|this|typeof|null|undefined|true|false|void|throw|try|catch|finally|of|in|=>\s*)\b/g;
 
   const parts = [];
-  let last = 0;
   let m;
 
   // collect string spans
@@ -36,7 +31,7 @@ function tokeniseLine(line) {
     const before = line.slice(i, s.start);
     if (before) {
       // keyword-colour the non-string segment
-      parts.push(...keywordSpans(before, last));
+      parts.push(...keywordSpans(before, i));
     }
     parts.push(<span key={s.start} className={styles.string}>{s.text}</span>);
     i = s.end;

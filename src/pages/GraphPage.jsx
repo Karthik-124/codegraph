@@ -1,21 +1,14 @@
-'use client';
-
-export const dynamic = 'force-dynamic';
-
 // Graph explorer page — orchestrates the full pipeline:
 //   GitHub fetch → Groq analysis → graph render
-//
-// useSearchParams() must live inside a component wrapped in <Suspense>.
-// We do that by splitting into GraphPageInner (the real logic) +
-// GraphPage (the exported page, which just wraps Inner in Suspense).
 
-import { Suspense, useState, useEffect, useCallback } from 'react';
-import { useSearchParams, useRouter } from 'next/navigation';
-import GraphView from '@/components/GraphView';
-import ChatPanel from '@/components/ChatPanel';
-import NodeDetail from '@/components/NodeDetail';
-import CodeViewer from '@/components/CodeViewer';
-import styles from './graph.module.css';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useSearchParams, useNavigate } from 'react-router-dom';
+import GraphView from '../components/GraphView.jsx';
+import ChatPanel from '../components/ChatPanel.jsx';
+import NodeDetail from '../components/NodeDetail.jsx';
+import CodeViewer from '../components/CodeViewer.jsx';
+import { postApi } from '../lib/api.js';
+import styles from './GraphPage.module.css';
 
 const LOADING_STEPS = [
   'Connecting to GitHub…',
@@ -24,10 +17,11 @@ const LOADING_STEPS = [
   'Building knowledge graph…',
 ];
 
-// ── inner component — contains all useSearchParams() logic ───────────────────
-function GraphPageInner() {
-  const searchParams = useSearchParams();
-  const router       = useRouter();
+export default function GraphPage() {
+  // React Router returns [searchParams, setSearchParams]. Keep the repository
+  // URL in the address bar so refresh, bookmarks, and browser Back work.
+  const [searchParams] = useSearchParams();
+  const navigate     = useNavigate();
   const repoUrl      = searchParams.get('repo');
 
   const [phase, setPhase]       = useState('loading');
@@ -37,6 +31,7 @@ function GraphPageInner() {
   const [repoMeta, setRepoMeta]   = useState(null);
   const [graphData, setGraphData] = useState(null);
   const [fileMap, setFileMap]     = useState({});
+  const pipelineRef = useRef(null);
 
   // UI state
   const [selectedNode, setSelectedNode] = useState(null);
@@ -55,7 +50,13 @@ function GraphPageInner() {
     : null;
 
   const runPipeline = useCallback(async () => {
-    if (!repoUrl) { router.push('/'); return; }
+    if (!repoUrl) { navigate('/', { replace: true }); return; }
+    // Retry and repository changes both cancel the previous pipeline, so a
+    // slower old response cannot replace the graph for the current request.
+    pipelineRef.current?.abort();
+    const controller = new AbortController();
+    pipelineRef.current = controller;
+    const { signal } = controller;
 
     setPhase('loading');
     setLoadStep(0);
@@ -67,18 +68,10 @@ function GraphPageInner() {
     try {
       // ── step 1: fetch files from GitHub ────────────────────────────────
       setLoadStep(1);
-      const fetchRes = await fetch('/api/fetch-repo', {
-        method:  'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ repoUrl }),
-      });
-
-      if (!fetchRes.ok) {
-        const { error } = await fetchRes.json();
-        throw new Error(error || 'Failed to fetch repository');
-      }
+      const fetchRes = await postApi('fetch-repo', { repoUrl }, signal);
 
       const { files, owner, repo, description, stars, language } = await fetchRes.json();
+      signal.throwIfAborted();
 
       if (files.length === 0) {
         throw new Error('No analysable source files found in this repository.');
@@ -96,40 +89,38 @@ function GraphPageInner() {
 
       // ── step 2: Groq analysis ──────────────────────────────────────────
       setLoadStep(2);
-      const analyzeRes = await fetch('/api/analyze', {
-        method:  'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ files, owner, repo }),
-      });
-
-      if (!analyzeRes.ok) {
-        const { error } = await analyzeRes.json();
-        throw new Error(error || 'Analysis failed');
-      }
+      const analyzeRes = await postApi('analyze', { files, owner, repo }, signal);
 
       setLoadStep(3);
       const graph = await analyzeRes.json();
+      signal.throwIfAborted();
 
       setGraphData(graph);
       setPhase('ready');
     } catch (err) {
+      if (signal?.aborted) return;
       console.error('Pipeline error:', err);
       setErrorMsg(err.message);
       setPhase('error');
     }
-  }, [repoUrl, router]);
+  }, [repoUrl, navigate]);
 
-  useEffect(() => { runPipeline(); }, [runPipeline]);
+  useEffect(() => {
+    // Cancel stale requests when leaving the page or changing repositories.
+    // This also makes React StrictMode's development effect replay safe.
+    runPipeline();
+    return () => pipelineRef.current?.abort();
+  }, [runPipeline]);
 
   // open code viewer only when a file node is selected
-  function handleNodeSelect(nodeData) {
+  const handleNodeSelect = useCallback((nodeData) => {
     setSelectedNode(nodeData);
     if (nodeData?.type === 'file' && fileMap[nodeData.file]) {
       setCodeViewerOpen(true);
     } else {
       setCodeViewerOpen(false);
     }
-  }
+  }, [fileMap]);
 
   // ── loading ────────────────────────────────────────────────────────────
   if (phase === 'loading') {
@@ -152,7 +143,7 @@ function GraphPageInner() {
             </svg>
           </div>
           <h2 className={styles.loadTitle}>Analysing repository…</h2>
-          <p className={styles.loadRepo}>{decodeURIComponent(repoUrl || '')}</p>
+          <p className={styles.loadRepo}>{repoUrl || ''}</p>
           <ol className={styles.steps}>
             {LOADING_STEPS.map((step, i) => (
               <li key={step} className={`${styles.step} ${
@@ -179,7 +170,7 @@ function GraphPageInner() {
           <p style={{ color: 'var(--text-secondary)', marginTop: 8, textAlign: 'center' }}>{errorMsg}</p>
           <div style={{ display: 'flex', gap: 10, marginTop: 24 }}>
             <button className="btn btn-primary" onClick={runPipeline}>Retry</button>
-            <button className="btn btn-ghost" onClick={() => router.push('/')}>← Back</button>
+            <button className="btn btn-ghost" onClick={() => navigate('/')}>← Back</button>
           </div>
         </div>
       </div>
@@ -191,7 +182,7 @@ function GraphPageInner() {
     <div className={styles.shell}>
       {/* ── topbar ── */}
       <header className={styles.topbar}>
-        <button className="btn btn-ghost" style={{ padding: '6px 12px', fontSize: 13 }} onClick={() => router.push('/')}>
+        <button className="btn btn-ghost" style={{ padding: '6px 12px', fontSize: 13 }} onClick={() => navigate('/')}>
           ← Home
         </button>
 
@@ -269,6 +260,7 @@ function GraphPageInner() {
 
         {/* always mounted so chat history survives hide/show — visibility via CSS */}
         <ChatPanel
+          key={repoUrl}
           graphSummary={graphData.summary}
           selectedNode={selectedNode}
           fileMap={fileMap}
@@ -276,18 +268,5 @@ function GraphPageInner() {
         />
       </div>
     </div>
-  );
-}
-
-// ── exported page — wraps inner in Suspense (required by Next.js App Router) ─
-export default function GraphPage() {
-  return (
-    <Suspense fallback={
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', background: '#0a0a0f', color: '#9090b0', fontFamily: 'IBM Plex Sans, sans-serif' }}>
-        Loading…
-      </div>
-    }>
-      <GraphPageInner />
-    </Suspense>
   );
 }
