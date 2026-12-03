@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { createApp } from '../server/app.mjs';
+import { createReasoningFilter } from '../server/lib/reasoning-filter.mjs';
 
 // Make real HTTP requests to Express, but replace GitHub/Groq with deterministic
 // fakes. These tests never consume API credits or require credentials.
@@ -13,9 +17,11 @@ async function startApp(t, options = {}) {
     server.closeAllConnections();
   }));
   const base = `http://127.0.0.1:${server.address().port}`;
-  return (endpoint, body) => fetch(base + endpoint, body === undefined ? {} : {
+  const request = (endpoint, body) => fetch(base + endpoint, body === undefined ? {} : {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
+  request.base = base;
+  return request;
 }
 
 const graph = {
@@ -137,4 +143,84 @@ test('upstream errors before streaming remain JSON and do not expose secrets', a
   const response = await request('/api/chat', { messages: [{ role: 'user', content: 'Hello' }] });
   assert.equal(response.status, 502);
   assert.doesNotMatch(await response.text(), /secret-api-key/);
+});
+
+test('production serves both browser routes while keeping server files private', async (t) => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'codegraph-test-'));
+  // Only this test-created directory is eligible for recursive cleanup.
+  assert.equal(path.dirname(directory), path.resolve(tmpdir()));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await writeFile(path.join(directory, 'index.html'), '<html><div id="root">React app</div></html>');
+  await writeFile(path.join(directory, 'app.js'), 'console.log("browser asset");');
+  const request = await startApp(t, { serveClient: true, clientDirectory: directory });
+  for (const url of ['/', '/graph?repo=https%3A%2F%2Fgithub.com%2Fa%2Fb', '/graph/']) {
+    const response = await request(url);
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /React app/);
+  }
+  assert.equal((await request('/app.js')).status, 200);
+  assert.equal((await request('/.env.local')).status, 404);
+  assert.equal((await request('/server/app.mjs')).status, 404);
+  assert.equal((await request('/api/not-a-page')).status, 404);
+});
+
+test('malformed JSON and oversized requests use JSON errors', async (t) => {
+  const request = await startApp(t);
+  for (const [body, status] of [
+    ['{"repoUrl":', 400],
+    [JSON.stringify({ value: 'x'.repeat(1024 * 1024) }), 413],
+  ]) {
+    const response = await fetch(request.base + '/api/fetch-repo', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body,
+    });
+    assert.equal(response.status, status);
+    assert.equal(typeof (await response.json()).error, 'string');
+  }
+});
+
+test('provider rate limits return a helpful 429 error', async (t) => {
+  const request = await startApp(t, { getGroqClient: () => ({ chat: { completions: {
+    create: async () => { throw Object.assign(new Error('provider details'), { status: 429 }); },
+  } } }) });
+  const response = await request('/api/chat', { messages: [{ role: 'user', content: 'Hello' }] });
+  assert.equal(response.status, 429);
+  assert.match((await response.json()).error, /rate limit/i);
+});
+
+test('chat delivers the first text before generation finishes', { timeout: 5000 }, async (t) => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  t.after(() => release());
+  const request = await startApp(t, { getGroqClient: () => ({ chat: { completions: {
+    create: async () => (async function* () {
+      yield { choices: [{ delta: { content: 'First ' } }] };
+      await gate;
+      yield { choices: [{ delta: { content: 'last' } }] };
+    })(),
+  } } }) });
+  const response = await request('/api/chat', { messages: [{ role: 'user', content: 'Hello' }] });
+  const reader = response.body.getReader();
+  const first = await reader.read();
+  assert.equal(new TextDecoder().decode(first.value), 'First ');
+  assert.equal(first.done, false);
+  release();
+  let rest = '';
+  while (true) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    rest += new TextDecoder().decode(chunk.value);
+  }
+  assert.equal(rest, 'last');
+});
+
+test('reasoning stays hidden at every possible two-chunk boundary', () => {
+  const source = 'Before <think>private</think>middle <thinking>hidden</thinking>after';
+  for (let boundary = 0; boundary <= source.length; boundary++) {
+    const filter = createReasoningFilter();
+    const result = filter.write(source.slice(0, boundary)) +
+      filter.write(source.slice(boundary)) + filter.end();
+    assert.equal(result, 'Before middle after', `Boundary ${boundary}`);
+  }
+  const unclosed = createReasoningFilter();
+  assert.equal(unclosed.write('Answer<think>unfinished') + unclosed.end(), 'Answer');
 });

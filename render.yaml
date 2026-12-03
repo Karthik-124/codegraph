@@ -1,0 +1,22 @@
+# One free web service serves both the React build and Express API. Keeping one
+# origin preserves /api URLs and streaming without cross-origin configuration.
+services:
+  - type: web
+    name: codegraph
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 24.14.0
+      - key: NODE_ENV
+        value: production
+      # Values belong in Render, never in this repository or the React bundle.
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GITHUB_TOKEN
+        sync: false
